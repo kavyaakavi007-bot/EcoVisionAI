@@ -1,13 +1,14 @@
 streamlit
 tensorflow
+huggingface_hub
 numpy
 pandas
 matplotlib
 Pillow
-gTTS
 reportlab
+gTTS
 streamlit-webrtc
 av
-huggingface_hub
 requests
-geopy
+google-genai
+pypdf
