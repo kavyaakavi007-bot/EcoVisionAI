@@ -13,7 +13,9 @@ Optional Google Drive CSV storage:
     If it is not set, history is saved to ./data/waste_prediction_history.csv.
 """
 from __future__ import annotations
-
+import requests
+from geopy.geocoders import Nominatim
+from geopy.distance import geodesic
 import io
 import os
 import threading
@@ -455,6 +457,95 @@ def create_voice_file(final_class: str):
         st.warning(f"Voice generation was unavailable: {exc}")
         return None
 
+# ============================================================
+# RECYCLING CENTER LOCATOR
+# ============================================================
+
+@st.cache_data(ttl=3600)
+def find_recycling_centers(location):
+
+    geolocator = Nominatim(
+        user_agent="ecovision_ai_recycling_locator"
+    )
+
+    place = geolocator.geocode(location, timeout=15)
+
+    if place is None:
+        return None, "Location not found. Try another locality."
+
+    latitude = place.latitude
+    longitude = place.longitude
+
+    query = f"""
+    [out:json][timeout:25];
+    (
+      nwr(around:10000,{latitude},{longitude})
+        ["amenity"="recycling"];
+
+      nwr(around:10000,{latitude},{longitude})
+        ["recycling_type"="centre"];
+    );
+    out center tags;
+    """
+
+    try:
+        response = requests.post(
+            "https://overpass-api.de/api/interpreter",
+            data={"data": query},
+            timeout=40
+        )
+        response.raise_for_status()
+        elements = response.json().get("elements", [])
+
+    except requests.RequestException:
+        return None, "Could not connect to the recycling-center database. Please try again later."
+
+    centers = []
+
+    for element in elements:
+
+        tags = element.get("tags", {})
+
+        if "lat" in element:
+            center_lat = element["lat"]
+            center_lon = element["lon"]
+
+        elif "center" in element:
+            center_lat = element["center"]["lat"]
+            center_lon = element["center"]["lon"]
+
+        else:
+            continue
+
+        distance = geodesic(
+            (latitude, longitude),
+            (center_lat, center_lon)
+        ).km
+
+        address_parts = [
+            tags.get("addr:street"),
+            tags.get("addr:suburb"),
+            tags.get("addr:city")
+        ]
+
+        address = ", ".join(
+            part for part in address_parts if part
+        )
+
+        centers.append({
+            "Center Name": tags.get("name", "Unnamed Recycling Center"),
+            "Address": address or "Address not available",
+            "Distance (km)": round(distance, 2),
+            "Latitude": center_lat,
+            "Longitude": center_lon
+        })
+
+    if not centers:
+        return [], "No recycling centers found within 10 km."
+
+    centers.sort(key=lambda x: x["Distance (km)"])
+
+    return centers, None
 
 # ============================================================
 # 8. SHARED DISPLAY HELPERS
@@ -634,12 +725,13 @@ except Exception as model_error:
 # 11. STREAMLIT TABS
 # ============================================================
 
-tab_home, tab_camera, tab_analytics, tab_guide, tab_about = st.tabs(
+tab_home, tab_camera, tab_analytics, tab_guide, tab_recycling, tab_about = st.tabs(
     [
         "🏠 Image Classification",
         "📷 Live Camera",
         "📊 Reports & Analytics",
         "♻️ Waste Guide",
+        "📍 Nearby Recycling Centers",
         "ℹ️ About",
     ]
 )
@@ -912,7 +1004,92 @@ with tab_guide:
         st.write("**Recycling / recovery**")
         st.write(WASTE_INFO["Recyclable"]["recycling"])
 
+# -------------------- TAB 5: NEARBY RECYCLING CENTERS --------------------
 
+with tab_recycling:
+
+    st.header("📍 Nearby Recycling Centers")
+
+    st.write(
+        "Find recycling centers and waste collection facilities "
+        "near your city or locality."
+    )
+
+    location = st.text_input(
+        "Enter your city or locality",
+        placeholder="Example: Anna Nagar, Chennai"
+    )
+
+    if st.button("🔍 Find Nearby Centers", type="primary"):
+
+        if not location.strip():
+            st.warning("Please enter a location.")
+
+        else:
+            with st.spinner("Searching for nearby recycling centers..."):
+
+                centers, error = find_recycling_centers(location)
+
+                st.session_state["recycling_centers"] = centers
+                st.session_state["recycling_error"] = error
+
+    if "recycling_centers" in st.session_state:
+
+        centers = st.session_state["recycling_centers"]
+        error = st.session_state["recycling_error"]
+
+        if error:
+            st.info(error)
+
+        elif centers:
+
+            st.success(
+                f"Found {len(centers)} recycling center(s) "
+                "within 10 km."
+            )
+
+            map_data = pd.DataFrame([
+                {
+                    "lat": center["Latitude"],
+                    "lon": center["Longitude"]
+                }
+                for center in centers
+            ])
+
+            st.subheader("Recycling Center Map")
+            st.map(map_data)
+
+            st.subheader("Available Centers")
+
+            for index, center in enumerate(centers, start=1):
+
+                with st.expander(
+                    f"{index}. {center['Center Name']} "
+                    f"({center['Distance (km)']} km)"
+                ):
+
+                    st.write("**Address:**", center["Address"])
+
+                    st.write(
+                        "**Distance:**",
+                        f"{center['Distance (km)']} km"
+                    )
+
+                    directions_url = (
+                        "https://www.google.com/maps/dir/?api=1"
+                        f"&destination={center['Latitude']},"
+                        f"{center['Longitude']}"
+                    )
+
+                    st.markdown(
+                        f"[🗺️ Get Directions]({directions_url})"
+                    )
+
+            st.caption(
+                "Please confirm opening hours and accepted materials "
+                "with the center before visiting. Map listings may be "
+                "incomplete or outdated."
+            )
 # -------------------- TAB 5: ABOUT --------------------
 
 with tab_about:
