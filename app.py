@@ -496,31 +496,27 @@ def find_recycling_centers(location):
         "https://overpass.private.coffee/api/interpreter"
     ]
 
-    elements = None
+  elements = None
+last_error = None
 
-    for endpoint in endpoints:
-        try:
-            response = requests.post(
-                endpoint,
-                data={"data": query},
-                headers={
-                    "User-Agent": "EcoVisionAI/1.0"
-                },
-                timeout=60
-            )
-
-            response.raise_for_status()
-            elements = response.json().get("elements", [])
-            break
-
-        except (requests.RequestException, ValueError):
-            continue
-
-    if elements is None:
-        return None, (
-            "All recycling-center servers are temporarily unavailable. "
-            "Please try again later."
+for endpoint in endpoints:
+    try:
+        response = requests.post(
+            endpoint,
+            data={"data": query},
+            headers={"User-Agent": "EcoVisionAI/1.0"},
+            timeout=60
         )
+
+        response.raise_for_status()
+        elements = response.json().get("elements", [])
+        break
+
+    except (requests.RequestException, ValueError) as exc:
+        last_error = f"{endpoint}: {type(exc).__name__}: {exc}"
+
+if elements is None:
+    return None, f"Connection failed. Technical details: {last_error}"
 
     centers = []
 
