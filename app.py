@@ -465,25 +465,38 @@ def create_voice_file(final_class: str):
 
 def find_recycling_centers(location):
 
+    
     geolocator = Nominatim(
-        user_agent="ecovision_ai_recycling_locator"
+        user_agent="EcoVisionAI_Recycling_App_v1"
     )
-
+    
     try:
+        search_location = location.strip()
+    
         place = geolocator.geocode(
-            f"{location}, India",
+            search_location,
             country_codes="in",
+            addressdetails=True,
+            exactly_one=True,
             timeout=20
         )
-
+    
+        print("SEARCH QUERY:", search_location)
+        print("GEOCODING RESULT:", place)
+    
         if place is None:
-            return None, "Location not found. Try another city or locality."
-
+            return None, (
+                "Location not found. Please enter a city or locality, "
+                "for example: Madurai, Tamil Nadu."
+            )
+    
     except Exception as exc:
-        return None, f"Could not find the location: {exc}"
-
+        print("GEOCODING ERROR:", repr(exc))
+        return None, f"Location service error: {exc}"
+    
     latitude = place.latitude
     longitude = place.longitude
+    
     print("FOUND LOCATION:", place.address)
     print("LATITUDE:", latitude)
     print("LONGITUDE:", longitude)
