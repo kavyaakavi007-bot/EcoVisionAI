@@ -491,9 +491,9 @@ def find_recycling_centers(location):
     """
 
     endpoints = [
-        "https://overpass-api.de/api/interpreter",
-        "https://overpass.kumi.systems/api/interpreter",
-        "https://overpass.private.coffee/api/interpreter"
+            "https://overpass-api.de/api/interpreter",
+            "https://overpass.kumi.systems/api/interpreter",
+            "https://overpass.private.coffee/api/interpreter"
     ]
 
     elements = None
@@ -526,9 +526,17 @@ def find_recycling_centers(location):
 
             except ValueError:
                 errors.append(
-                    f"{endpoint}: Non-JSON response. "
-                    f"Status: {response.status_code}. "
-                    f"Content: {response.text[:300]}"
+                    f"""
+                    SERVER: {endpoint}
+                    FINAL URL: {response.url}
+                    REDIRECTS: {
+                        [(r.status_code, r.url, r.headers.get("Location"))
+                         for r in response.history]
+                    }
+                    STATUS: {response.status_code}
+                    CONTENT TYPE: {response.headers.get("Content-Type")}
+                    RESPONSE: {response.text[:1000]}
+                    """
                 )
                 continue
 
