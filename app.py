@@ -496,8 +496,8 @@ def find_recycling_centers(location):
         "https://overpass.private.coffee/api/interpreter"
     ]
     elements = None
-    last_error = None
-    
+    errors = []
+
     for endpoint in endpoints:
         try:
             response = requests.post(
@@ -506,16 +506,35 @@ def find_recycling_centers(location):
                 headers={"User-Agent": "EcoVisionAI/1.0"},
                 timeout=60
             )
-    
+
             response.raise_for_status()
-            elements = response.json().get("elements", [])
+
+            try:
+                data = response.json()
+            except ValueError:
+                errors.append(
+                    f"{endpoint}: Server returned non-JSON response. "
+                    f"HTTP status: {response.status_code}. "
+                    f"Response: {response.text[:200]}"
+                )
+                continue
+
+            if "elements" not in data:
+                errors.append(
+                    f"{endpoint}: JSON response has no elements field."
+                )
+                continue
+
+            elements = data["elements"]
             break
-    
-        except (requests.RequestException, ValueError) as exc:
-            last_error = f"{endpoint}: {type(exc).__name__}: {exc}"
-    
+
+        except requests.RequestException as exc:
+            errors.append(
+                f"{endpoint}: {type(exc).__name__}: {exc}"
+            )
+
     if elements is None:
-        return None, f"Connection failed. Technical details: {last_error}"
+        return None, "All servers failed:\n" + "\n".join(errors)
     centers = []
 
     for element in elements:
