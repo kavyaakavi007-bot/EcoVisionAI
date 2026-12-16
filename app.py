@@ -12,7 +12,6 @@ Optional Google Drive CSV storage:
     a Google Drive-synced folder (or a mounted Google Drive folder).
     If it is not set, history is saved to ./data/waste_prediction_history.csv.
 """
-from huggingface_hub import hf_hub_download
 from __future__ import annotations
 
 import io
@@ -22,6 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, Tuple, Any
 
+from huggingface_hub import hf_hub_download
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
