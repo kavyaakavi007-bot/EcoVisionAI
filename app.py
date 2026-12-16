@@ -470,7 +470,11 @@ def find_recycling_centers(location):
     )
 
     try:
-        place = geolocator.geocode(location, timeout=20)
+        place = geolocator.geocode(
+            f"{location}, India",
+            country_codes="in",
+            timeout=20
+        )
 
         if place is None:
             return None, "Location not found. Try another city or locality."
