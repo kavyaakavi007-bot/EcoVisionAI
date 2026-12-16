@@ -514,6 +514,9 @@ def find_recycling_centers(location):
             print("STATUS:", response.status_code)
             print("CONTENT TYPE:", response.headers.get("Content-Type"))
             print("RESPONSE:", response.text[:1000])
+            print("RESPONSE STATUS:", response.status_code)
+            print("CONTENT TYPE:", response.headers.get("Content-Type"))
+            print("FINAL RESPONSE URL:", response.url)
 
             elements = response.json().get("elements", [])
             try:
