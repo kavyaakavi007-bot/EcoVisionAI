@@ -1059,40 +1059,24 @@ with tab_home:
 # -------------------- TAB 2: LIVE CAMERA --------------------
 
 with tab_camera:
-    st.header("Live webcam classification")
-    st.write(
-        "Allow camera access in your browser. The video processor runs "
-        "the three CNN models periodically and overlays the ensemble result "
-        "and individual model results on the video."
-    )
+    st.header("Live Image Capture")
 
-    if webrtc_streamer is None:
-        st.error(
-            "Live webcam support is not installed. Run "
-            "`pip install streamlit-webrtc av` and restart the app."
-        )
-    else:
-        st.warning(
-            "For webcam access, open the app through localhost or deploy it "
-            "over HTTPS. Browser camera permission is required."
-        )
-        webrtc_streamer(
-            key="ecovision-live-camera",
-            mode=WebRtcMode.SENDRECV,
-            video_processor_factory=WasteVideoProcessor,
-            media_stream_constraints={
-                "video": True,
-                "audio": False,
-            },
-            async_processing=True,
+    st.write("Capture a waste image using your webcam.")
+
+    captured_image = st.camera_input("Take a picture")
+
+    if captured_image is not None:
+        image = Image.open(captured_image).convert("RGB")
+
+        st.image(
+            image,
+            caption="Captured Waste Image",
+            use_container_width=True
         )
 
-    st.caption(
-        "Live camera frames are used for on-screen inference and are not "
-        "automatically stored in the prediction history."
-    )
-
-
+        if st.button("Classify Image", key="camera_classify"):
+            # Prediction function needs to be connected here
+            st.info("Image captured successfully!")
 # -------------------- TAB 3: HISTORY AND ANALYTICS --------------------
 
 with tab_analytics:
