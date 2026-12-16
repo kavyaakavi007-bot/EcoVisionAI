@@ -9,3 +9,5 @@ reportlab
 streamlit-webrtc
 av
 huggingface_hub
+requests
+geopy
