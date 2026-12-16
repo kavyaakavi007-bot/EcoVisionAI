@@ -461,7 +461,7 @@ def create_voice_file(final_class: str):
 # ============================================================
 # 8. GEMINI IMAGE ANALYSIS AND INDIA WASTE REPORT RAG
 # ============================================================
-
+PROJECT_GUIDE_PDF = BASE_DIR / "EcoVision_AI_Project_Guide.pdf"
 INDIA_WASTE_REPORT_URL = (
     "https://sansad.in/getFile/annex/269/AS82_d8keTU.pdf?source=pqars"
 )
@@ -601,6 +601,94 @@ def retrieve_report_chunks(question: str, page_chunks: list, top_k: int = 5):
             scored.append((score, chunk))
     scored.sort(key=lambda item: item[0], reverse=True)
     return [chunk for _, chunk in scored[:top_k]]
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def load_project_guide():
+    """Load the EcoVision project guide and extract page-wise text."""
+
+    if not PROJECT_GUIDE_PDF.exists():
+        raise FileNotFoundError(
+            "EcoVision_AI_Project_Guide.pdf is missing. "
+            "Upload it to the same folder as app.py."
+        )
+
+    from pypdf import PdfReader
+
+    reader = PdfReader(str(PROJECT_GUIDE_PDF))
+    pages = []
+
+    for page_number, page in enumerate(reader.pages, start=1):
+        page_text = page.extract_text() or ""
+
+        if page_text.strip():
+            pages.append({
+                "page": page_number,
+                "text": page_text[:5000]
+            })
+
+    if not pages:
+        raise ValueError("No searchable text found in the project PDF.")
+
+    return pages
+
+
+def answer_from_project_guide(question: str, retrieved_chunks: list) -> str:
+    """Answer questions using only retrieved EcoVision project guide passages."""
+
+    if not retrieved_chunks:
+        return (
+            "I could not find relevant information in the EcoVision "
+            "project guide. Try asking about project features, CNN models, "
+            "majority voting, Streamlit, Gemini, or RAG."
+        )
+
+    api_key = get_gemini_api_key()
+
+    context = "\n\n".join(
+        f"[Source page {item['page']}]\n{item['text']}"
+        for item in retrieved_chunks
+    )
+
+    if not api_key:
+        return (
+            "Gemini is not configured. Here are the relevant passages "
+            "from the EcoVision project guide:\n\n" + context
+        )
+
+    from google import genai
+
+    prompt = f"""
+You are the EcoVision AI project documentation assistant.
+
+Answer the user's question using ONLY the project guide excerpts below.
+
+Rules:
+- Do not invent project features or implementation details.
+- Do not use information from the Indian waste survey.
+- If the answer is not in the excerpts, clearly say so.
+- Explain technical concepts in beginner-friendly language.
+- Cite relevant source pages using [Page X].
+
+PROJECT GUIDE EXCERPTS:
+{context}
+
+USER QUESTION:
+{question}
+"""
+
+    client = genai.Client(api_key=api_key)
+
+    response = client.models.generate_content(
+        model=GEMINI_MODEL,
+        contents=prompt,
+    )
+
+    answer = getattr(response, "text", None)
+
+    if not answer:
+        raise RuntimeError("Gemini did not return a project-based answer.")
+
+    return answer
 
 
 def answer_from_india_report(question: str, retrieved_chunks: list) -> str:
@@ -891,17 +979,17 @@ except Exception as model_error:
 # 11. STREAMLIT TABS
 # ============================================================
 
-tab_home, tab_camera, tab_analytics, tab_guide, tab_rag, tab_about = st.tabs(
+tab_home, tab_camera, tab_analytics, tab_guide, tab_project_rag, tab_rag, tab_about = st.tabs(
     [
         "🏠 Image Classification",
         "📷 Live Camera",
         "📊 Reports & Analytics",
         "♻️ Waste Guide",
-        "🇮🇳 India Waste Survey (RAG)",
+        "🤖 Project RAG Chatbot",
+        "🇮🇳 India Waste Survey",
         "ℹ️ About",
     ]
 )
-
 
 # -------------------- TAB 1: IMAGE CLASSIFICATION --------------------
 
@@ -1060,8 +1148,7 @@ with tab_home:
 
 with tab_camera:
     st.header("Live Image Capture")
-
-    st.write("Capture a waste image using your webcam.")
+    st.write("Capture a waste image and classify it using all three CNN models.")
 
     captured_image = st.camera_input("Take a picture")
 
@@ -1074,9 +1161,86 @@ with tab_camera:
             use_container_width=True
         )
 
-        if st.button("Classify Image", key="camera_classify"):
-            # Prediction function needs to be connected here
-            st.info("Image captured successfully!")
+        if st.button(
+            "🔍 Classify Image",
+            key="camera_classify",
+            type="primary"
+        ):
+            with st.spinner("Running all three CNN models..."):
+                try:
+                    results, final_class, voting_message = predict_all(image)
+
+                    # Save prediction to history
+                    camera_filename = (
+                        "Camera_"
+                        + datetime.now().strftime("%Y%m%d_%H%M%S")
+                        + ".jpg"
+                    )
+                    save_history(camera_filename, results, final_class)
+
+                    # Store results so they remain visible after reruns
+                    st.session_state["camera_prediction"] = (
+                        results, final_class, voting_message
+                    )
+                    st.session_state["camera_prediction_image"] = (
+                        captured_image.getvalue()
+                    )
+
+                except Exception as exc:
+                    st.error(f"Classification failed: {exc}")
+
+        # Display results for the currently captured image
+        if (
+            st.session_state.get("camera_prediction_image")
+            == captured_image.getvalue()
+            and "camera_prediction" in st.session_state
+        ):
+            results, final_class, voting_message = (
+                st.session_state["camera_prediction"]
+            )
+
+            info = WASTE_INFO[final_class]
+
+            st.markdown("---")
+            st.subheader(
+                f"Final prediction: {final_class.replace('_', ' ')}"
+            )
+            st.success(voting_message)
+
+            st.write(
+                "**Model agreement:** "
+                f"{sum(r['class'] == final_class for r in results.values())}/3"
+            )
+
+            st.subheader("Individual CNN model predictions")
+            comparison = comparison_dataframe(results)
+
+            st.dataframe(
+                comparison,
+                use_container_width=True,
+                hide_index=True
+            )
+
+            st.subheader("Model confidence")
+            st.bar_chart(
+                comparison.set_index("Model")[["Confidence (%)"]]
+            )
+
+            st.subheader("Waste information")
+            st.write("**Description:**", info["description"])
+            st.write("**Disposal:**", info["disposal"])
+            st.write("**Recycling:**", info["recycling"])
+
+            pdf_bytes = create_pdf_report(
+                image, results, final_class, voting_message
+            )
+
+            st.download_button(
+                "📄 Download Camera Prediction Report",
+                data=pdf_bytes,
+                file_name="EcoVision_Camera_Report.pdf",
+                mime="application/pdf"
+            )
 # -------------------- TAB 3: HISTORY AND ANALYTICS --------------------
 
 with tab_analytics:
@@ -1198,7 +1362,112 @@ with tab_guide:
         st.write(WASTE_INFO["Recyclable"]["disposal"])
         st.write("**Recycling / recovery**")
         st.write(WASTE_INFO["Recyclable"]["recycling"])
+# -------------------- PROJECT GUIDE RAG CHATBOT --------------------
 
+with tab_project_rag:
+
+    st.header("🤖 EcoVision AI — Project RAG Chatbot")
+
+    st.write(
+        "Ask questions about the EcoVision AI project. "
+        "Answers are generated using the separate 10-page project guide."
+    )
+
+    if PROJECT_GUIDE_PDF.exists():
+        st.download_button(
+            "📘 Download EcoVision AI Project Guide",
+            data=PROJECT_GUIDE_PDF.read_bytes(),
+            file_name="EcoVision_AI_Project_Guide.pdf",
+            mime="application/pdf"
+        )
+    else:
+        st.error(
+            "Project guide PDF not found. Upload it beside app.py."
+        )
+
+    if st.button("📥 Load Project Guide", key="load_project_guide"):
+        with st.spinner("Loading EcoVision project guide..."):
+            try:
+                project_chunks = load_project_guide()
+
+                st.session_state["project_guide_chunks"] = project_chunks
+
+                st.success(
+                    f"Project guide loaded successfully. "
+                    f"{len(project_chunks)} pages indexed."
+                )
+
+            except Exception as exc:
+                st.error(f"Could not load project guide: {exc}")
+
+    if "project_guide_chunks" in st.session_state:
+
+        st.markdown("---")
+        st.subheader("Ask about EcoVision AI")
+
+        project_question = st.text_area(
+            "Enter your project-related question",
+            placeholder=(
+                "Example: How does majority voting work in EcoVision AI?"
+            ),
+            key="project_rag_question",
+            height=100
+        )
+
+        if st.button(
+            "🔎 Ask Project Chatbot",
+            key="ask_project_rag"
+        ):
+
+            if not project_question.strip():
+                st.warning("Please enter a question.")
+
+            else:
+                retrieved = retrieve_report_chunks(
+                    project_question,
+                    st.session_state["project_guide_chunks"],
+                    top_k=5
+                )
+
+                st.session_state["project_rag_retrieved"] = retrieved
+
+                with st.spinner("Generating answer from project guide..."):
+                    try:
+                        answer = answer_from_project_guide(
+                            project_question,
+                            retrieved
+                        )
+
+                        st.session_state["project_rag_answer"] = answer
+                        st.session_state["project_rag_answer_question"] = (
+                            project_question
+                        )
+
+                    except Exception as exc:
+                        st.error(f"Could not generate answer: {exc}")
+
+        if (
+            st.session_state.get("project_rag_answer")
+            and st.session_state.get("project_rag_answer_question")
+            == project_question
+        ):
+
+            st.markdown("### 💡 Answer")
+
+            st.markdown(
+                st.session_state["project_rag_answer"]
+            )
+
+            retrieved = st.session_state.get(
+                "project_rag_retrieved", []
+            )
+
+            if retrieved:
+                with st.expander("View project guide source pages"):
+
+                    for item in retrieved:
+                        st.markdown(f"**Page {item['page']}**")
+                        st.write(item["text"])
 # -------------------- TAB 5: INDIA WASTE SURVEY — RAG --------------------
 
 with tab_rag:
