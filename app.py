@@ -495,7 +495,6 @@ def find_recycling_centers(location):
         "https://overpass.kumi.systems/api/interpreter",
         "https://overpass.private.coffee/api/interpreter"
     ]
-
 elements = None
 last_error = None
 
@@ -517,7 +516,6 @@ for endpoint in endpoints:
 
 if elements is None:
     return None, f"Connection failed. Technical details: {last_error}"
-
     centers = []
 
     for element in elements:
