@@ -518,7 +518,8 @@ def find_recycling_centers(location):
             print("CONTENT TYPE:", response.headers.get("Content-Type"))
             print("FINAL RESPONSE URL:", response.url)
 
-            elements = response.json().get("elements", [])
+            data = response.json()
+            elements = data.get("elements", [])
             try:
                 data = response.json()
             except ValueError:
