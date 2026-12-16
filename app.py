@@ -501,13 +501,9 @@ def find_recycling_centers(location):
     url = "https://api.geoapify.com/v2/places"
 
     params = {
-        "categories": (
-            "service.recycling,"
-            "service.recycling.centre,"
-            "service.recycling.bin,"
-            "service.recycling.container"
-        ),
-        "filter": f"circle:{longitude},{latitude},10000",
+        "categories": "service.recycling",
+        "filter": f"circle:{longitude},{latitude},25000",
+        "bias": f"proximity:{longitude},{latitude}",
         "limit": 100,
         "lang": "en",
         "apiKey": api_key
@@ -540,7 +536,7 @@ def find_recycling_centers(location):
     features = data.get("features", [])
 
     print("TOTAL GEOAPIFY RESULTS:", len(features))
-
+    print("FIRST GEOAPIFY FEATURE:", features[0] if features else "No results")
     centers = []
     seen = set()
 
@@ -602,7 +598,7 @@ def find_recycling_centers(location):
     centers.sort(key=lambda x: x["Distance (km)"])
 
     if not centers:
-        return [], "No recycling facilities found within 10 km."
+        return [], "No recycling facilities found within 25 km."
 
     return centers, None
 
