@@ -622,7 +622,7 @@ def find_recycling_centers(location):
     centers.sort(key=lambda x: x["Distance (km)"])
 
     if not centers:
-        return [], "No recycling centers found within 10 km."
+        return [], "No recycling centers found within 25 km."
 
     return centers, None
 
