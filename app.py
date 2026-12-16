@@ -461,44 +461,66 @@ def create_voice_file(final_class: str):
 # RECYCLING CENTER LOCATOR
 # ============================================================
 
-@st.cache_data(ttl=3600)
+
 def find_recycling_centers(location):
 
     geolocator = Nominatim(
         user_agent="ecovision_ai_recycling_locator"
     )
 
-    place = geolocator.geocode(location, timeout=15)
+    try:
+        place = geolocator.geocode(location, timeout=20)
 
-    if place is None:
-        return None, "Location not found. Try another locality."
+        if place is None:
+            return None, "Location not found. Try another city or locality."
+
+    except Exception:
+        return None, "Could not find the location. Please try again."
 
     latitude = place.latitude
     longitude = place.longitude
 
     query = f"""
-    [out:json][timeout:25];
+    [out:json][timeout:40];
     (
-      nwr(around:10000,{latitude},{longitude})
-        ["amenity"="recycling"];
-
-      nwr(around:10000,{latitude},{longitude})
-        ["recycling_type"="centre"];
+      nwr(around:10000,{latitude},{longitude})["amenity"="recycling"];
+      nwr(around:10000,{latitude},{longitude})["recycling_type"="centre"];
     );
     out center tags;
     """
 
-    try:
-        response = requests.post(
-            "https://overpass-api.de/api/interpreter",
-            data={"data": query},
-            timeout=40
-        )
-        response.raise_for_status()
-        elements = response.json().get("elements", [])
+    # Try multiple Overpass servers
+    endpoints = [
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter"
+    ]
 
-    except requests.RequestException:
-        return None, "Could not connect to the recycling-center database. Please try again later."
+    elements = None
+
+    for endpoint in endpoints:
+        try:
+            response = requests.post(
+                endpoint,
+                data={"data": query},
+                headers={
+                    "User-Agent": "EcoVisionAI/1.0"
+                },
+                timeout=60
+            )
+
+            response.raise_for_status()
+            elements = response.json().get("elements", [])
+            break
+
+        except (requests.RequestException, ValueError):
+            continue
+
+    if elements is None:
+        return None, (
+            "All recycling-center servers are temporarily unavailable. "
+            "Please try again later."
+        )
 
     centers = []
 
@@ -533,17 +555,19 @@ def find_recycling_centers(location):
         )
 
         centers.append({
-            "Center Name": tags.get("name", "Unnamed Recycling Center"),
+            "Center Name": tags.get(
+                "name", "Unnamed Recycling Center"
+            ),
             "Address": address or "Address not available",
             "Distance (km)": round(distance, 2),
             "Latitude": center_lat,
             "Longitude": center_lon
         })
 
+    centers.sort(key=lambda x: x["Distance (km)"])
+
     if not centers:
         return [], "No recycling centers found within 10 km."
-
-    centers.sort(key=lambda x: x["Distance (km)"])
 
     return centers, None
 
