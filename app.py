@@ -484,12 +484,15 @@ def find_recycling_centers(location):
 
     latitude = place.latitude
     longitude = place.longitude
+    print("FOUND LOCATION:", place.address)
+    print("LATITUDE:", latitude)
+    print("LONGITUDE:", longitude)
 
     query = f"""
     [out:json][timeout:40];
     (
-      nwr(around:10000,{latitude},{longitude})["amenity"="recycling"];
-      nwr(around:10000,{latitude},{longitude})["recycling_type"="centre"];
+      nwr(around:25000,{latitude},{longitude})["amenity"="recycling"];
+      nwr(around:25000,{latitude},{longitude})["recycling_type"="centre"];
     );
     out center tags;
     """
@@ -550,6 +553,7 @@ def find_recycling_centers(location):
                 continue
 
             elements = data["elements"]
+            print("TOTAL OSM RESULTS:", len(elements))
             break
 
         except requests.RequestException as exc:
