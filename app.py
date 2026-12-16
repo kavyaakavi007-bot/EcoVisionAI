@@ -462,158 +462,138 @@ def create_voice_file(final_class: str):
 # ============================================================
 
 
-
 def find_recycling_centers(location):
 
-    
+    # Get API key from Streamlit Secrets
+    api_key = st.secrets.get("GEOAPIFY_API_KEY", "")
+
+    if not api_key:
+        return None, "Geoapify API key is missing. Check Streamlit Secrets."
+
+    # Find the entered location
     geolocator = Nominatim(
         user_agent="EcoVisionAI_Recycling_App_v1"
     )
-    
+
     try:
-        search_location = location.strip()
-    
         place = geolocator.geocode(
-            search_location,
+            location.strip(),
             country_codes="in",
-            addressdetails=True,
             exactly_one=True,
             timeout=20
         )
-    
-        print("SEARCH QUERY:", search_location)
-        print("GEOCODING RESULT:", place)
-    
+
         if place is None:
-            return None, (
-                "Location not found. Please enter a city or locality, "
-                "for example: Madurai, Tamil Nadu."
-            )
-    
+            return None, "Location not found. Please enter a valid Indian city or locality."
+
     except Exception as exc:
-        print("GEOCODING ERROR:", repr(exc))
-        return None, f"Location service error: {exc}"
-    
+        print("GEOCODING ERROR:", type(exc).__name__)
+        return None, "Could not find the location. Please try again."
+
     latitude = place.latitude
     longitude = place.longitude
-    
+
     print("FOUND LOCATION:", place.address)
     print("LATITUDE:", latitude)
     print("LONGITUDE:", longitude)
 
-    query = f"""
-    [out:json][timeout:40];
-    (
-      nwr(around:25000,{latitude},{longitude})["amenity"="recycling"];
-      nwr(around:25000,{latitude},{longitude})["recycling_type"="centre"];
-    );
-    out center tags;
-    """
-    endpoints = [
-    "https://overpass-api.de/api/interpreter",
-    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-    "https://overpass.private.coffee/api/interpreter"
-]
+    # Geoapify Places API
+    url = "https://api.geoapify.com/v2/places"
 
-    elements = None
-    errors = []
+    params = {
+        "categories": (
+            "service.recycling,"
+            "service.recycling.centre,"
+            "service.recycling.bin,"
+            "service.recycling.container"
+        ),
+        "filter": f"circle:{longitude},{latitude},10000",
+        "limit": 100,
+        "lang": "en",
+        "apiKey": api_key
+    }
 
-    for endpoint in endpoints:
-        try:
-            response = requests.post(
-                endpoint,
-                data={"data": query},
-                headers={
-                    "User-Agent": "EcoVisionAI/1.0"
-                },
-                timeout=60
+    try:
+        response = requests.get(
+            url,
+            params=params,
+            timeout=30
+        )
+
+        if not response.ok:
+            print("GEOAPIFY STATUS:", response.status_code)
+            print("GEOAPIFY RESPONSE:", response.text[:500])
+            return None, (
+                f"Geoapify request failed (HTTP {response.status_code}). "
+                "Please check your API key and try again."
             )
 
-            response.raise_for_status()
+        data = response.json()
 
-            # Debugging information
-            print("SERVER:", endpoint)
-            print("FINAL URL:", response.url)
-            print("REDIRECTS:", [r.status_code for r in response.history])
-            print("STATUS:", response.status_code)
-            print("CONTENT TYPE:", response.headers.get("Content-Type"))
-            print("RESPONSE:", response.text[:1000])
+    except requests.RequestException as exc:
+        print("GEOAPIFY REQUEST ERROR:", type(exc).__name__)
+        return None, "Could not connect to Geoapify. Please try again later."
 
-            # Convert response to JSON only once
-            try:
-                data = response.json()
+    except ValueError:
+        return None, "Geoapify returned an invalid response."
 
-            except ValueError:
-                errors.append(
-                    f"""
-                    SERVER: {endpoint}
-                    FINAL URL: {response.url}
-                    REDIRECTS: {
-                        [(r.status_code, r.url, r.headers.get("Location"))
-                         for r in response.history]
-                    }
-                    STATUS: {response.status_code}
-                    CONTENT TYPE: {response.headers.get("Content-Type")}
-                    RESPONSE: {response.text[:1000]}
-                    """
-                )
-                continue
+    features = data.get("features", [])
 
-            if not isinstance(data, dict) or "elements" not in data:
-                errors.append(
-                    f"{endpoint}: JSON response has no elements field."
-                )
-                continue
-
-            elements = data["elements"]
-            print("TOTAL OSM RESULTS:", len(elements))
-            break
-
-        except requests.RequestException as exc:
-            errors.append(
-                f"{endpoint}: {type(exc).__name__}: {exc}"
-            )
-
-    if elements is None:
-        return None, "All servers failed:\n" + "\n".join(errors)
+    print("TOTAL GEOAPIFY RESULTS:", len(features))
 
     centers = []
+    seen = set()
 
-    for element in elements:
+    for feature in features:
 
-        tags = element.get("tags", {})
+        properties = feature.get("properties", {})
+        geometry = feature.get("geometry") or {}
 
-        if "lat" in element and "lon" in element:
-            center_lat = element["lat"]
-            center_lon = element["lon"]
+        coordinates = geometry.get("coordinates", [])
 
-        elif "center" in element:
-            center_lat = element["center"]["lat"]
-            center_lon = element["center"]["lon"]
+        if len(coordinates) >= 2:
+            center_lon = coordinates[0]
+            center_lat = coordinates[1]
+
+        elif properties.get("lat") is not None and properties.get("lon") is not None:
+            center_lat = properties["lat"]
+            center_lon = properties["lon"]
 
         else:
             continue
+
+        # Avoid duplicate locations
+        place_id = properties.get("place_id")
+
+        if place_id:
+            unique_id = place_id
+        else:
+            unique_id = (round(center_lat, 6), round(center_lon, 6))
+
+        if unique_id in seen:
+            continue
+
+        seen.add(unique_id)
 
         distance = geodesic(
             (latitude, longitude),
             (center_lat, center_lon)
         ).km
 
-        address_parts = [
-            tags.get("addr:street"),
-            tags.get("addr:suburb"),
-            tags.get("addr:city")
-        ]
-
-        address = ", ".join(
-            part for part in address_parts if part
+        address = properties.get(
+            "formatted",
+            properties.get("address_line1", "Address not available")
         )
 
         centers.append({
-            "Center Name": tags.get(
-                "name", "Unnamed Recycling Center"
+            "Center Name": properties.get(
+                "name",
+                properties.get(
+                    "address_line1",
+                    "Unnamed Recycling Facility"
+                )
             ),
-            "Address": address or "Address not available",
+            "Address": address,
             "Distance (km)": round(distance, 2),
             "Latitude": center_lat,
             "Longitude": center_lon
@@ -622,9 +602,10 @@ def find_recycling_centers(location):
     centers.sort(key=lambda x: x["Distance (km)"])
 
     if not centers:
-        return [], "No recycling centers found within 25 km."
+        return [], "No recycling facilities found within 10 km."
 
     return centers, None
+
 
 # ============================================================
 # 8. SHARED DISPLAY HELPERS
