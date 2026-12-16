@@ -12,7 +12,7 @@ Optional Google Drive CSV storage:
     a Google Drive-synced folder (or a mounted Google Drive folder).
     If it is not set, history is saved to ./data/waste_prediction_history.csv.
 """
-
+from huggingface_hub import hf_hub_download
 from __future__ import annotations
 
 import io
@@ -50,12 +50,12 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-BASE_DIR = Path(__file__).resolve().parent
+MODEL_REPO_ID = "kavs777/EcoVisionAI-Models"
 
 MODEL_PATHS = {
-    "Model 1": BASE_DIR / "Waste_Classification.h5",
-    "Model 2": BASE_DIR / "Waste_Classification_Model2.h5",
-    "Model 3": BASE_DIR / "Waste_Classification_Model3.h5",
+    "Model 1": "Waste_Classification.h5",
+    "Model 2": "Waste_Classification_Model2.h5",
+    "Model 3": "Waste_Classification_Model3.h5",
 }
 
 CLASS_NAMES = ["Non_Recyclable", "Organic", "Recyclable"]
@@ -168,24 +168,20 @@ st.markdown(
 # 3. MODEL LOADING
 # ============================================================
 
-@st.cache_resource(show_spinner="Loading the three CNN models...")
+@st.cache_resource(show_spinner="Downloading and loading CNN models...")
 def load_models() -> Dict[str, Any]:
     loaded = {}
-    missing = []
 
-    for model_name, model_path in MODEL_PATHS.items():
-        if not model_path.exists():
-            missing.append(str(model_path.name))
-            continue
-        loaded[model_name] = tf.keras.models.load_model(
-            str(model_path), compile=False
+    for model_name, filename in MODEL_PATHS.items():
+        model_path = hf_hub_download(
+            repo_id=MODEL_REPO_ID,
+            filename=filename,
+            repo_type="model"
         )
 
-    if missing:
-        raise FileNotFoundError(
-            "The following model file(s) are missing: "
-            + ", ".join(missing)
-            + ". Place all three .h5 files beside app.py."
+        loaded[model_name] = tf.keras.models.load_model(
+            model_path,
+            compile=False
         )
 
     return loaded
