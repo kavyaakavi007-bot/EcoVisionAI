@@ -459,7 +459,7 @@ def create_voice_file(final_class: str):
 
 
 # ============================================================
-# 8. GEMINI IMAGE ANALYSIS AND INDIA WASTE REPORT RAG
+# 8. GEMINI IMAGE ANALYSIS AND PROJECT GUIDE RAG
 # ============================================================
 PROJECT_GUIDE_PDF = BASE_DIR / "EcoVision_AI_Project_Guide.pdf"
 INDIA_WASTE_REPORT_URL = (
@@ -570,7 +570,58 @@ def load_india_waste_report():
             "The PDF was downloaded, but no searchable text could be extracted."
         )
     return pdf_bytes, pages
+def create_india_survey_pdf(pages: list) -> bytes:
+    """Generate a PDF containing information extracted from the official report."""
 
+    buffer = io.BytesIO()
+
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=18 * mm,
+        leftMargin=18 * mm,
+        topMargin=16 * mm,
+        bottomMargin=16 * mm,
+    )
+
+    styles = getSampleStyleSheet()
+
+    story = [
+        Paragraph("India Waste Management Survey", styles["Title"]),
+        Spacer(1, 5 * mm),
+        Paragraph(
+            xml_escape(INDIA_WASTE_REPORT_TITLE),
+            styles["Normal"],
+        ),
+        Spacer(1, 5 * mm),
+        Paragraph(
+            "Source: Official Government of India parliamentary report.",
+            styles["Italic"],
+        ),
+        Spacer(1, 8 * mm),
+        Paragraph("Survey Findings", styles["Heading1"]),
+        Spacer(1, 4 * mm),
+    ]
+
+    for item in pages:
+        story.append(
+            Paragraph(
+                f"Report Page {item['page']}",
+                styles["Heading2"],
+            )
+        )
+
+        safe_text = xml_escape(item["text"]).replace("\n", "<br/>")
+
+        story.append(
+            Paragraph(safe_text, styles["BodyText"])
+        )
+        story.append(Spacer(1, 5 * mm))
+
+    doc.build(story)
+
+    buffer.seek(0)
+    return buffer.getvalue()
 
 def retrieve_report_chunks(question: str, page_chunks: list, top_k: int = 5):
     """Simple local keyword retrieval over text extracted from the official PDF."""
@@ -691,113 +742,7 @@ USER QUESTION:
     return answer
 
 
-def answer_from_india_report(question: str, retrieved_chunks: list) -> str:
-    """Generate a grounded answer using only retrieved report passages."""
-    if not retrieved_chunks:
-        return (
-            "I could not find a relevant passage for this question in the "
-            "loaded Government of India report. Try asking about waste "
-            "generation, collection, processing, state-wise figures, or "
-            "urban waste-management strategy."
-        )
 
-    api_key = get_gemini_api_key()
-    if not api_key:
-        excerpts = "\n\n".join(
-            f"[Source page {item['page']}]\n{item['text']}"
-            for item in retrieved_chunks
-        )
-        return (
-            "Gemini is not configured, so here are the most relevant "
-            "retrieved passages from the official report:\n\n" + excerpts
-        )
-
-    from google import genai
-
-    context = "\n\n".join(
-        f"[Source page {item['page']}]\n{item['text']}"
-        for item in retrieved_chunks
-    )
-    prompt = f"""
-Answer the user's question using ONLY the report excerpts below.
-Do not add outside facts or invent figures. If the excerpts do not contain
-the answer, clearly say that the report excerpts do not provide it.
-Keep units and reporting years exactly as stated. Distinguish CPCB data
-from Swachhatam portal data if both appear. Cite each factual point with
-the page marker, such as [Page 2].
-
-REPORT: {INDIA_WASTE_REPORT_TITLE}
-
-EXCERPTS:
-{context}
-
-USER QUESTION:
-{question}
-"""
-    client = genai.Client(api_key=api_key)
-    response = client.models.generate_content(
-        model=GEMINI_MODEL,
-        contents=prompt,
-    )
-    answer = getattr(response, "text", None)
-    if not answer:
-        raise RuntimeError("Gemini did not return a report-based answer.")
-    return answer
-
-
-def create_rag_answer_pdf(question: str, answer: str, retrieved_chunks: list) -> bytes:
-    """Create a PDF containing the RAG answer and retrieved source excerpts."""
-    buffer = io.BytesIO()
-    doc = SimpleDocTemplate(
-        buffer,
-        pagesize=A4,
-        rightMargin=18 * mm,
-        leftMargin=18 * mm,
-        topMargin=16 * mm,
-        bottomMargin=16 * mm,
-    )
-    styles = getSampleStyleSheet()
-    story = [
-        Paragraph("EcoVision AI — India Waste Survey Research", styles["Title"]),
-        Spacer(1, 4 * mm),
-        Paragraph(
-            "Generated: " + datetime.now().strftime("%d %b %Y, %H:%M:%S"),
-            styles["Normal"],
-        ),
-        Spacer(1, 4 * mm),
-        Paragraph("Question", styles["Heading2"]),
-        Paragraph(xml_escape(question), styles["BodyText"]),
-        Spacer(1, 4 * mm),
-        Paragraph("Answer based on retrieved report passages", styles["Heading2"]),
-    ]
-    for paragraph in re.split(r"\n\s*\n", answer):
-        cleaned = xml_escape(paragraph.strip()).replace("\n", "<br/>")
-        if cleaned:
-            story.append(Paragraph(cleaned, styles["BodyText"]))
-            story.append(Spacer(1, 2 * mm))
-
-    story.extend([
-        Spacer(1, 4 * mm),
-        Paragraph("Retrieved evidence", styles["Heading2"]),
-        Paragraph(xml_escape(INDIA_WASTE_REPORT_TITLE), styles["Italic"]),
-    ])
-    for item in retrieved_chunks:
-        excerpt = xml_escape(item["text"][:1800]).replace("\n", "<br/>")
-        story.append(Spacer(1, 2 * mm))
-        story.append(
-            Paragraph(f"<b>Source page {item['page']}</b>", styles["Heading3"])
-        )
-        story.append(Paragraph(excerpt, styles["BodyText"]))
-
-    story.append(Spacer(1, 4 * mm))
-    story.append(
-        Paragraph(
-            "Source PDF: " + xml_escape(INDIA_WASTE_REPORT_URL),
-            styles["Italic"],
-        )
-    )
-    doc.build(story)
-    return buffer.getvalue()
 
 
 # ============================================================
@@ -941,7 +886,7 @@ st.markdown(
     <div class="hero">
         <h1>🌱 EcoVision AI</h1>
         <p>Smart Waste Classification and Recycling Assistant</p>
-        <p>Three CNN models • Gemini image insights • India waste-report RAG • Analytics</p>
+        <p>Three CNN models • Gemini image insights • Project RAG chatbot • India waste survey • Analytics</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -1468,107 +1413,164 @@ with tab_project_rag:
                     for item in retrieved:
                         st.markdown(f"**Page {item['page']}**")
                         st.write(item["text"])
-# -------------------- TAB 5: INDIA WASTE SURVEY — RAG --------------------
+# -------------------- INDIA WASTE SURVEY --------------------
 
 with tab_rag:
-    st.header("🇮🇳 India Waste Survey — Ask the Report (RAG)")
+
+    st.header("🇮🇳 India Waste Management Survey")
+
     st.write(
-        "Ask questions about India's urban waste-management data. EcoVision AI "
-        "retrieves relevant passages from an official Government of India "
-        "Parliament document and uses those passages to prepare an answer."
+        """
+        Explore information from the official Government of India report
+        about urban waste management, waste generation, collection,
+        processing and disposal.
+        """
     )
 
     st.info(
-        "Source: Rajya Sabha Starred Question No. 82, "
-        "“Strategy Followed for Urban Waste Management”, answered "
-        "8 December 2025. Figures in the document use different reporting "
-        "systems and years; the answer will preserve those distinctions."
+        "Source: Rajya Sabha Starred Question No. 82 — "
+        "Strategy Followed for Urban Waste Management, "
+        "answered on 8 December 2025."
     )
 
-    if st.button("📥 Load official India waste report", type="primary"):
-        with st.spinner("Downloading and indexing the official report..."):
-            try:
-                pdf_bytes, page_chunks = load_india_waste_report()
-                st.session_state["india_report_pdf"] = pdf_bytes
-                st.session_state["india_report_chunks"] = page_chunks
-                st.success(
-                    f"Report loaded. Extracted {len(page_chunks)} searchable "
-                    "text sections."
-                )
-            except Exception as exc:
-                st.error(f"Could not load the Government report: {exc}")
+    st.markdown("---")
 
-    if "india_report_pdf" in st.session_state:
-        st.download_button(
-            "⬇️ Download official Government report PDF",
-            data=st.session_state["india_report_pdf"],
-            file_name="India_Urban_Waste_Management_Official_Report.pdf",
-            mime="application/pdf",
+    st.subheader("📊 About Waste Management in India")
+
+    st.write(
+        """
+        Waste management is an important challenge in Indian urban areas.
+        Increasing waste generation makes proper collection, segregation,
+        processing and disposal essential.
+
+        The official report provides information about the strategies
+        followed for urban waste management in India.
+        """
+    )
+
+    st.markdown("---")
+
+    st.subheader("📌 Important Areas of the Survey")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.markdown("### 🗑️ Waste Generation")
+        st.write(
+            "Information about municipal solid waste generated "
+            "in urban areas."
         )
-        st.caption(
-            "The source PDF is an official parliamentary document. "
-            "The app retrieves text from it locally for question answering."
+
+        st.markdown("### 🚛 Waste Collection")
+        st.write(
+            "Information about the collection and transportation "
+            "of municipal waste."
         )
+
+        st.markdown("### ♻️ Waste Processing")
+        st.write(
+            "Information about processing, treatment and recycling "
+            "of collected waste."
+        )
+
+    with col2:
+        st.markdown("### 🏙️ Urban Waste Management")
+        st.write(
+            "Strategies and measures followed to manage waste "
+            "in Indian cities."
+        )
+
+        st.markdown("### 🌱 Waste Disposal")
+        st.write(
+            "Information about the disposal and management "
+            "of waste."
+        )
+
+        st.markdown("### 🏛️ Government Initiatives")
+        st.write(
+            "Government measures related to improving urban "
+            "waste management."
+        )
+
+    st.markdown("---")
+
+    st.subheader("📄 Official Survey Report")
+
+    if st.button(
+        "📥 Load India Waste Survey",
+        key="load_india_survey",
+        type="primary",
+    ):
+
+        with st.spinner("Loading official Government report..."):
+
+            try:
+                pdf_bytes, pages = load_india_waste_report()
+
+                st.session_state["india_survey_pdf"] = pdf_bytes
+                st.session_state["india_survey_pages"] = pages
+
+                st.success(
+                    "Official report loaded successfully! "
+                    f"Extracted {len(pages)} text sections."
+                )
+
+            except Exception as exc:
+                st.error(f"Could not load the official report: {exc}")
+
+    if "india_survey_pages" in st.session_state:
+
+        pages = st.session_state["india_survey_pages"]
 
         st.markdown("---")
-        st.subheader("Ask a question about the report")
-        rag_question = st.text_area(
-            "Your question",
-            placeholder=(
-                "Example: How much municipal solid waste was generated "
-                "and processed in 2023–24?"
-            ),
-            height=100,
-            key="india_rag_question",
+
+        st.subheader("📖 Survey Information from the Official Report")
+
+        st.write(
+            "Expand each section to read the information extracted "
+            "from the corresponding report page."
         )
 
-        if st.button("🔎 Retrieve information and generate answer"):
-            if not rag_question.strip():
-                st.warning("Please enter a question.")
-            else:
-                retrieved = retrieve_report_chunks(
-                    rag_question,
-                    st.session_state["india_report_chunks"],
-                    top_k=5,
-                )
-                st.session_state["india_rag_retrieved"] = retrieved
+        for item in pages:
 
-                with st.spinner("Preparing an answer from the retrieved passages..."):
-                    try:
-                        answer = answer_from_india_report(rag_question, retrieved)
-                        st.session_state["india_rag_answer"] = answer
-                        st.session_state["india_rag_answer_question"] = rag_question
-                    except Exception as exc:
-                        st.error(f"Could not generate the report answer: {exc}")
+            with st.expander(f"Report Page {item['page']}"):
 
-        if (
-            st.session_state.get("india_rag_answer")
-            and st.session_state.get("india_rag_answer_question") == rag_question
-        ):
-            st.markdown("### Answer")
-            st.markdown(st.session_state["india_rag_answer"])
+                st.text(item["text"])
 
-            retrieved = st.session_state.get("india_rag_retrieved", [])
-            if retrieved:
-                with st.expander("View retrieved source passages"):
-                    for item in retrieved:
-                        st.markdown(f"**Source page {item['page']}**")
-                        st.write(item["text"])
+        st.markdown("---")
 
-            answer_pdf = create_rag_answer_pdf(
-                rag_question,
-                st.session_state["india_rag_answer"],
-                retrieved,
-            )
+        st.subheader("📥 Download Survey PDF")
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+
             st.download_button(
-                "📄 Download RAG answer as PDF",
-                data=answer_pdf,
-                file_name="EcoVision_India_Waste_RAG_Report.pdf",
+                "⬇️ Download Official Report",
+                data=st.session_state["india_survey_pdf"],
+                file_name="India_Official_Waste_Report.pdf",
                 mime="application/pdf",
+                use_container_width=True,
             )
-    else:
-        st.caption("Load the official report to enable retrieval and question answering.")
 
+        with col2:
+
+            generated_pdf = create_india_survey_pdf(pages)
+
+            st.download_button(
+                "📄 Generate Survey Information PDF",
+                data=generated_pdf,
+                file_name="India_Waste_Survey_Information.pdf",
+                mime="application/pdf",
+                use_container_width=True,
+            )
+
+    else:
+
+        st.caption(
+            "Click 'Load India Waste Survey' to view the report "
+            "and enable PDF downloads."
+        )
 
 # -------------------- TAB 5: ABOUT --------------------
 
@@ -1586,7 +1588,8 @@ with tab_about:
         ("Camera", "Live webcam inference"),
         ("Accessibility", "Text-to-speech voice guidance"),
         ("Guidance", "Waste information, AI reuse ideas, disposal and recycling suggestions"),
-        ("RAG", "Question answering grounded in an official India waste-management report"),
+        ("RAG", "Question answering using the EcoVision AI project guide"),
+        ("India Waste Survey", "Official Indian waste-management information with PDF downloads"),
         ("Reports", "Downloadable PDF classification reports"),
         ("Storage", "CSV prediction history; configurable Google Drive path"),
         ("Analytics", "Prediction charts and model confidence comparison"),
