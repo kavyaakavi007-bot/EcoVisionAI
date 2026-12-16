@@ -489,9 +489,8 @@ def find_recycling_centers(location):
     );
     out center tags;
     """
-
     endpoints = [
-    "https://overpass-api.de/api/interpreter",
+    "https://ovp.dresel.systems/api-as/interpreter",
     "https://overpass.private.coffee/api/interpreter",
     "https://maps.vk.com/osm/tools/overpass/api/interpreter"
 ]
