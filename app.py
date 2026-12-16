@@ -508,7 +508,10 @@ def find_recycling_centers(location):
             )
 
             response.raise_for_status()
-
+            print("SERVER:", endpoint)
+            print("STATUS:", response.status_code)
+            print("CONTENT TYPE:", response.headers.get("Content-Type"))
+            print("RESPONSE:", response.text[:1000])
             try:
                 data = response.json()
             except ValueError:
