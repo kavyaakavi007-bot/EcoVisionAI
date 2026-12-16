@@ -462,6 +462,7 @@ def create_voice_file(final_class: str):
 # ============================================================
 
 
+
 def find_recycling_centers(location):
 
     geolocator = Nominatim(
@@ -474,8 +475,8 @@ def find_recycling_centers(location):
         if place is None:
             return None, "Location not found. Try another city or locality."
 
-    except Exception:
-        return None, "Could not find the location. Please try again."
+    except Exception as exc:
+        return None, f"Could not find the location: {exc}"
 
     latitude = place.latitude
     longitude = place.longitude
@@ -489,12 +490,12 @@ def find_recycling_centers(location):
     out center tags;
     """
 
-    # Try multiple Overpass servers
     endpoints = [
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
         "https://overpass.private.coffee/api/interpreter"
     ]
+
     elements = None
     errors = []
 
@@ -503,34 +504,35 @@ def find_recycling_centers(location):
             response = requests.post(
                 endpoint,
                 data={"data": query},
-                headers={"User-Agent": "EcoVisionAI/1.0"},
+                headers={
+                    "User-Agent": "EcoVisionAI/1.0"
+                },
                 timeout=60
             )
 
             response.raise_for_status()
+
+            # Debugging information
             print("SERVER:", endpoint)
             print("FINAL URL:", response.url)
             print("REDIRECTS:", [r.status_code for r in response.history])
             print("STATUS:", response.status_code)
             print("CONTENT TYPE:", response.headers.get("Content-Type"))
             print("RESPONSE:", response.text[:1000])
-            print("RESPONSE STATUS:", response.status_code)
-            print("CONTENT TYPE:", response.headers.get("Content-Type"))
-            print("FINAL RESPONSE URL:", response.url)
 
-            data = response.json()
-            elements = data.get("elements", [])
+            # Convert response to JSON only once
             try:
                 data = response.json()
+
             except ValueError:
                 errors.append(
-                    f"{endpoint}: Server returned non-JSON response. "
-                    f"HTTP status: {response.status_code}. "
-                    f"Response: {response.text[:200]}"
+                    f"{endpoint}: Non-JSON response. "
+                    f"Status: {response.status_code}. "
+                    f"Content: {response.text[:300]}"
                 )
                 continue
 
-            if "elements" not in data:
+            if not isinstance(data, dict) or "elements" not in data:
                 errors.append(
                     f"{endpoint}: JSON response has no elements field."
                 )
@@ -546,13 +548,14 @@ def find_recycling_centers(location):
 
     if elements is None:
         return None, "All servers failed:\n" + "\n".join(errors)
+
     centers = []
 
     for element in elements:
 
         tags = element.get("tags", {})
 
-        if "lat" in element:
+        if "lat" in element and "lon" in element:
             center_lat = element["lat"]
             center_lon = element["lon"]
 
