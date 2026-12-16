@@ -496,7 +496,7 @@ def find_recycling_centers(location):
         "https://overpass.private.coffee/api/interpreter"
     ]
 
-  elements = None
+elements = None
 last_error = None
 
 for endpoint in endpoints:
