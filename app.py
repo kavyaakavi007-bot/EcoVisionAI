@@ -50,6 +50,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+BASE_DIR = Path(__file__).resolve().parent
 MODEL_REPO_ID = "kavs777/EcoVisionAI-Models"
 
 MODEL_PATHS = {
