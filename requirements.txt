@@ -1,0 +1,10 @@
+streamlit
+tensorflow
+numpy
+pandas
+matplotlib
+Pillow
+gTTS
+reportlab
+streamlit-webrtc
+av
