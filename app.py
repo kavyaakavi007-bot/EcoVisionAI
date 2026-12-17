@@ -53,7 +53,7 @@ st.set_page_config(
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-COLLEGE_LOGO = BASE_DIR / "college_logo.png"
+COLLEGE_LOGO = BASE_DIR / "sethu_logo.png"
 MODEL_REPO_ID = "kavs777/EcoVisionAI-Models"
 
 MODEL_PATHS = {
