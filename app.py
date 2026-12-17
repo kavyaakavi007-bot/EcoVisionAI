@@ -462,7 +462,7 @@ def create_voice_file(final_class: str):
 # ============================================================
 # 8. GEMINI IMAGE ANALYSIS AND PROJECT GUIDE RAG
 # ============================================================
-PROJECT_GUIDE_PDF = BASE_DIR / "EcoVision_AI_Project_Guide.pdf"
+PROJECT_GUIDE_PDF = BASE_DIR / "Eco_Vision_AI.pdf"
 INDIA_WASTE_REPORT_URL = (
     "https://sansad.in/getFile/annex/269/AS82_d8keTU.pdf?source=pqars"
 )
