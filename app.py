@@ -884,34 +884,60 @@ except ImportError:
 # ============================================================
 
 # Main dashboard college header
-logo_col, college_col = st.columns([1, 5], vertical_alignment="center")
+st.markdown("""
+<style>
+.college-header {
+    background-color: white;
+    padding: 20px 25px;
+    border-radius: 15px;
+    display: flex;
+    align-items: center;
+    gap: 25px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+}
+.college-header img {
+    width: 130px;
+    height: auto;
+    object-fit: contain;
+}
+.college-details h2 {
+    color: #17365D;
+    margin: 0;
+}
+.college-details h4 {
+    color: #555555;
+    margin-top: 8px;
+    margin-bottom: 0;
+}
+</style>
+""", unsafe_allow_html=True)
 
-with logo_col:
-    if COLLEGE_LOGO.exists():
-        st.image(str(COLLEGE_LOGO), width=150)
-    else:
-        st.warning("College logo not found. Add college_logo.png beside app.py.")
+logo_html = ""
 
-with college_col:
-    st.markdown(
-        """
-        <div class="hero">
-            <h1>🌱 EcoVision AI</h1>
-            <h2 style="color:#174b2b;">
-                Sethu Institute of Technology
-            </h2>
-            <h3 style="color:#355b46;">
-                Department of Artificial Intelligence and Data Science (AI&DS)
-            </h3>
-            <p>Smart Waste Classification and Recycling Assistant</p>
-            <p>
-                Three CNN models • Gemini image insights • Project RAG chatbot
-                • India waste survey • Analytics
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+if COLLEGE_LOGO.exists():
+    import base64
+
+    with open(COLLEGE_LOGO, "rb") as image_file:
+        encoded_logo = base64.b64encode(image_file.read()).decode()
+
+    logo_html = f'<img src="data:image/png;base64,{encoded_logo}">'
+else:
+    st.warning(f"College logo not found: {COLLEGE_LOGO.name}")
+
+st.markdown(f"""
+<div class="college-header">
+    {logo_html}
+    <div class="college-details">
+        <h2>Sethu Institute of Technology</h2>
+        <h4>Department of Artificial Intelligence and Data Science (AI&DS)</h4>
+        <h3 style="color:#198754; margin-bottom:0;">EcoVision AI</h3>
+        <p style="color:#555; margin-top:5px;">
+            Smart Waste Classification and Recycling Assistant
+        </p>
+    </div>
+</div>
+""", unsafe_allow_html=True)
 
 # Sidebar
 with st.sidebar:
