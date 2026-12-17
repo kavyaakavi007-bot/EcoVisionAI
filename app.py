@@ -53,6 +53,7 @@ st.set_page_config(
 )
 
 BASE_DIR = Path(__file__).resolve().parent
+COLLEGE_LOGO = BASE_DIR / "college_logo.png"
 MODEL_REPO_ID = "kavs777/EcoVisionAI-Models"
 
 MODEL_PATHS = {
@@ -877,48 +878,81 @@ except ImportError:
     webrtc_streamer = None
 
 
+
 # ============================================================
 # 10. APPLICATION HEADER AND SIDEBAR
 # ============================================================
 
-st.markdown(
-    """
-    <div class="hero">
-        <h1>🌱 EcoVision AI</h1>
-        <p>Smart Waste Classification and Recycling Assistant</p>
-        <p>Three CNN models • Gemini image insights • Project RAG chatbot • India waste survey • Analytics</p>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+# Main dashboard college header
+logo_col, college_col = st.columns([1, 5], vertical_alignment="center")
 
+with logo_col:
+    if COLLEGE_LOGO.exists():
+        st.image(str(COLLEGE_LOGO), width=150)
+    else:
+        st.warning("College logo not found. Add college_logo.png beside app.py.")
+
+with college_col:
+    st.markdown(
+        """
+        <div class="hero">
+            <h1>🌱 EcoVision AI</h1>
+            <h2 style="color:#174b2b;">
+                Sethu Institute of Technology
+            </h2>
+            <h3 style="color:#355b46;">
+                Department of Artificial Intelligence and Data Science (AI&DS)
+            </h3>
+            <p>Smart Waste Classification and Recycling Assistant</p>
+            <p>
+                Three CNN models • Gemini image insights • Project RAG chatbot
+                • India waste survey • Analytics
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+# Sidebar
 with st.sidebar:
     st.title("♻️ EcoVision AI")
-    st.caption("Waste classification dashboard")
+    st.caption("Waste Classification Dashboard")
+
     st.markdown("---")
-    st.write("**Classification categories**")
+
+    st.subheader("Created By")
+
+    st.markdown(
+        """
+        - Kavyaa
+        - DivyaSivaShree
+        - ChandraLekha
+        - NishmaParveen
+        - SaiSwathy
+        """
+    )
+
+    st.markdown("---")
+
+    st.write("**College**")
+    st.write("Sethu Institute of Technology")
+
+    st.write("**Department**")
+    st.write("AI&DS")
+
+    st.markdown("---")
+
+    st.write("**Classification Categories**")
     st.write("⚫ Non-Recyclable")
     st.write("🟢 Organic")
     st.write("🔵 Recyclable")
+
     st.markdown("---")
-    st.caption("CNN models: 3")
-    st.caption("Ensemble: Majority voting")
+
+    st.caption("CNN Models: 3")
+    st.caption("Ensemble: Majority Voting")
     st.caption("History: CSV")
-    st.caption("AI: Gemini vision + RAG")
-
-
-# Check model availability early and show a useful message.
-try:
-    loaded_models = load_models()
-    st.sidebar.success("All 3 CNN models loaded")
-except Exception as model_error:
-    st.error(str(model_error))
-    st.info(
-        "Put all three model files in the same folder as app.py, "
-        "then restart Streamlit."
-    )
-    st.stop()
-
+    st.caption("AI: Gemini Vision + RAG")
 
 # ============================================================
 # 11. STREAMLIT TABS
